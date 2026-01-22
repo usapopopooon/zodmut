@@ -1,0 +1,21 @@
+{
+  "version": "0.2",
+  "language": "en",
+  "words": [
+    "zodm",
+    "zodmut",
+    "zod",
+    "colinhacks",
+    "hookform",
+    "usapopopooon",
+    "tsup",
+    "vitest",
+    "esmodule",
+    "esmoduleinterop",
+    "nonnegative",
+    "nonpositive",
+    "nonempty",
+    "multipleOf"
+  ],
+  "ignorePaths": ["node_modules/", "dist/", "coverage/", "package-lock.json", "*.lock"]
+}
