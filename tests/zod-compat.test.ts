@@ -19,9 +19,9 @@ describe('zod compatibility', () => {
 
   it('mutable schema toZod() reflects current state', () => {
     const schema = zm.object({ email: zm.string() }).mutable();
-    schema.addField('name', zm.string().min(1));
+    const updated = schema.addField('name', zm.string().min(1));
 
-    const zodSchema = schema.toZod();
+    const zodSchema = updated.toZod();
 
     expect(zodSchema.safeParse({ email: 'a@b.com' }).success).toBe(false);
     expect(zodSchema.safeParse({ email: 'a@b.com', name: 'John' }).success).toBe(true);

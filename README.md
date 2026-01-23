@@ -1,9 +1,12 @@
 # zodmut
 
-Mutable Pipeline extension for [zod](https://zod.dev/) - runtime-adaptive validation.
-
+[![Coverage](https://img.shields.io/badge/coverage-93%25-brightgreen.svg)](https://github.com/usapopopooon/zodm)
 [![npm version](https://img.shields.io/npm/v/zodmut.svg)](https://www.npmjs.com/package/zodmut)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+
+Mutable Pipeline extension for [zod](https://zod.dev/) - runtime-adaptive validation.
+
+Supports **Zod v3** and **Zod v4**.
 
 ## Why zodmut?
 
@@ -61,7 +64,91 @@ const result = mutable.safeParse(data);
 const zodSchema = mutable.toZod();
 ```
 
-## API
+## Features
+
+### Mutable Operations
+
+```typescript
+const schema = zm.object({ name: zm.string() });
+const mutable = schema.mutable();
+
+mutable.addField('email', zm.string().email());
+mutable.removeField('name');
+mutable.updateField('email', zm.string().email().max(255));
+mutable.snapshot();  // Get current field names
+mutable.freeze();    // Convert back to immutable
+```
+
+### OpenAPI Support
+
+```typescript
+const UserSchema = zm
+  .object({
+    id: zm.string(),
+    email: zm.string(),
+  })
+  .openapi('User', { description: 'A user object' })
+  .setFieldOpenAPI('email', { format: 'email' });
+
+// Generate OpenAPI schema
+const openAPISchema = UserSchema.getOpenAPISchema();
+```
+
+See [docs/openapi.md](docs/openapi.md) for details.
+
+### Protocol Buffers Support
+
+```typescript
+const UserSchema = zm
+  .object({
+    id: zm.string(),
+    email: zm.string(),
+    age: zm.number(),
+  })
+  .setProtobuf({ packageName: 'user', messageName: 'User' })
+  .setFieldProtobuf('id', { fieldNumber: 1 })
+  .setFieldProtobuf('email', { fieldNumber: 2 })
+  .setFieldProtobuf('age', { fieldNumber: 3, type: 'int32' });
+
+// Generate .proto definition
+const proto = UserSchema.getProtobufSchema();
+```
+
+See [docs/protobuf.md](docs/protobuf.md) for details.
+
+### External Schema Wrapping
+
+Wrap schemas from external libraries like drizzle-zod:
+
+```typescript
+import { createInsertSchema } from 'drizzle-zod';
+
+const drizzleSchema = createInsertSchema(usersTable);
+const zmSchema = zm.fromZod(drizzleSchema);
+
+// Now you can use zodmut features
+zmSchema
+  .mutable()
+  .addField('confirmEmail', zm.string())
+  .freeze();
+```
+
+## Ecosystem Compatibility
+
+zodmut works with the entire zod ecosystem via `toZod()`:
+
+| Library | Usage |
+|---------|-------|
+| React Hook Form | `zodResolver(schema.toZod())` |
+| tRPC | `.input(schema.toZod())` |
+| @hono/zod-validator | `zValidator('json', schema.toZod())` |
+| @hono/zod-openapi | `schema: schema.toZod()` |
+| drizzle-zod | `zm.fromZod(createInsertSchema(table))` |
+| zod-validation-error | `fromZodError(result.error)` |
+
+See [docs/integrations.md](docs/integrations.md) for examples.
+
+## API Reference
 
 ### Initialization
 
@@ -72,9 +159,7 @@ import { zodmut } from 'zodmut';
 const zm = zodmut(z);
 ```
 
-### Schema Creation
-
-All zod types are supported:
+### Schema Types
 
 ```typescript
 zm.string()
@@ -86,48 +171,110 @@ zm.object({ ... })
 zm.enum(['a', 'b'])
 zm.union([...])
 zm.literal(value)
-// etc.
+zm.tuple([...])
+zm.record(keySchema, valueSchema)
+zm.any()
+zm.unknown()
+zm.null()
+zm.undefined()
 ```
 
-### Mutable Operations
+### Object Operations
 
 ```typescript
-const schema = zm.object({ ... });
-
-// Create mutable copy
-const mutable = schema.mutable();
-
-// Add new field
-mutable.addField(name, schema);
-
-// Remove field
-mutable.removeField(name);
-
-// Update existing field
-mutable.updateField(name, newSchema);
-
-// Get current field names
-mutable.snapshot();
-
-// Freeze back to immutable
-mutable.freeze();
-
-// Get zod schema (for ecosystem compatibility)
-mutable.toZod();
+schema.extend({ newField: zm.string() })
+schema.merge(otherSchema)
+schema.pick(['field1', 'field2'])
+schema.omit(['field1'])
+schema.partial()
+schema.required()
+schema.passthrough()
+schema.strict()
+schema.strip()
 ```
 
-### Using with React Hook Form
+### Validation
 
 ```typescript
-import { zodResolver } from '@hookform/resolvers/zod';
-
-const schema = zm.object({ email: zm.string().email() }).mutable();
-schema.addField('name', zm.string());
-
-useForm({
-  resolver: zodResolver(schema.toZod()),
-});
+schema.parse(data)
+schema.safeParse(data)
+schema.parseAsync(data)
+schema.safeParseAsync(data)
 ```
+
+### Refinements
+
+```typescript
+schema.refine(fn, { message: '...' })
+schema.superRefine(fn)
+schema.transform(fn)
+```
+
+### Metadata
+
+```typescript
+// Field metadata
+schema.setFieldMeta('field', { label: 'Email' })
+schema.getFieldMeta('field')
+
+// Default/catch values
+schema.setFieldDefault('field', 'default')
+schema.setFieldCatch('field', 'fallback')
+```
+
+## Known Limitations
+
+### Type inference in `updateNested`
+
+`updateNested` returns `MutableZodmObject<T>` where `T` is the original type. Fields added/removed inside the callback are not reflected in TypeScript types.
+
+```typescript
+const schema = zm.object({
+  user: zm.object({ name: zm.string() })
+}).mutable();
+
+// TypeScript doesn't know about 'age'
+const updated = schema.updateNested('user', (nested) =>
+  nested.addField('age', zm.number())
+);
+
+// Runtime works, but no type inference for 'age'
+updated.parse({ user: { name: 'John', age: 25 } });
+```
+
+**Workaround**: Use explicit typing or `freeze()` and re-wrap if strong typing is needed.
+
+### Refinements referencing removed fields
+
+If you use `refine()` or `superRefine()` that references a field, then remove that field, you'll get a runtime error:
+
+```typescript
+const schema = zm
+  .object({ name: zm.string(), age: zm.number() })
+  .refine((data) => data.age >= 0) // references 'age'
+  .mutable()
+  .removeField('age'); // removes 'age'
+
+schema.parse({ name: 'John' }); // Runtime error: data.age is undefined
+```
+
+**Workaround**: Only use refinements that don't reference fields you plan to remove, or add refinements after all mutations.
+
+### Nested metadata in `updateNested`
+
+When using `updateNested`, metadata for the parent field is preserved, but newly added nested fields don't inherit metadata automatically:
+
+```typescript
+const schema = zm
+  .object({ user: zm.object({ name: zm.string() }) })
+  .setFieldOpenAPI('user', { description: 'User object' })
+  .mutable()
+  .updateNested('user', (nested) =>
+    nested.addField('age', zm.number()) // 'age' has no OpenAPI metadata
+  );
+```
+
+**Workaround**: Set metadata after mutations are complete.
 
 ## Why zod?
 

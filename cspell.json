@@ -15,7 +15,12 @@
     "nonnegative",
     "nonpositive",
     "nonempty",
-    "multipleOf"
+    "multipleOf",
+    "asteasolutions",
+    "sfixed",
+    "drizzle",
+    "globalart",
+    "protobuf"
   ],
   "ignorePaths": ["node_modules/", "dist/", "coverage/", "package-lock.json", "*.lock"]
 }
